@@ -4,9 +4,40 @@ Search and browse OSINT findings (domains, IPs, e-mail addresses, handles,
 aliases, crypto wallets) collected during investigations. One Node.js process
 serves a JSON API, an MCP endpoint and a small web UI.
 
-> Status: backend, MCP endpoint and UI done. Podman setup is in progress.
+## Run with Podman
 
-## Run
+```bash
+podman build -t c3-findings .
+podman run --rm -p 127.0.0.1:3000:3000 --read-only --cap-drop ALL c3-findings
+# open http://localhost:3000, MCP at http://localhost:3000/mcp
+```
+
+or `podman compose up --build`, which uses `compose.yaml` with the same
+hardening and a health check.
+
+- **Image:** `node:24-alpine`, production dependencies only (~190 MB). It runs
+  as the unprivileged `node` user and works with a read-only root
+  filesystem, because the app writes nothing.
+- **Tests in the container:** `podman build --target test .` runs the full
+  suite on the image's Node version as a separate build stage, so test-only
+  dependencies never reach the runtime image.
+- **Health check:** `GET /healthz`. To keep `HEALTHCHECK` in the image itself,
+  build with `--format docker`, because the OCI format drops it.
+- **Shutdown:** `podman stop` sends SIGTERM and the server exits at once,
+  without waiting for the 10 s kill.
+- **Behind a proxy or another hostname:** add the hostname to
+  `MCP_ALLOWED_HOSTS` and, if a browser calls `/mcp`, to
+  `MCP_ALLOWED_ORIGINS`. Otherwise `/mcp` answers `403`, which is the DNS
+  rebinding protection working as intended.
+- **macOS:** start the VM first with `podman machine start`. `podman compose`
+  may delegate to `docker-compose`, which is why `compose.yaml` names the
+  `Containerfile` explicitly.
+
+Verified with Podman 5.4 (applehv, arm64): image build, the test stage
+(52/52), a read-only and non-root run, the health check, an MCP round trip
+from the official client negotiating 2026-07-28, and `podman compose up`.
+
+## Run without a container
 
 Requires Node.js 20 or newer.
 
