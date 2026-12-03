@@ -4,7 +4,7 @@ Search and browse OSINT findings (domains, IPs, e-mail addresses, handles,
 aliases, crypto wallets) collected during investigations. One Node.js process
 serves a JSON API, an MCP endpoint and a small web UI.
 
-> Status: backend done. MCP endpoint, UI and Podman setup are in progress.
+> Status: backend and MCP endpoint done. UI and Podman setup are in progress.
 
 ## Run
 
@@ -21,6 +21,8 @@ npm test           # node:test, no extra tooling
 | `PORT`      | `3000`                |                                  |
 | `HOST`      | `127.0.0.1`           | the container sets `0.0.0.0`     |
 | `DATA_PATH` | `data/findings.json`  | the source file, read at startup |
+| `MCP_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | `Host` header hostnames accepted on `/mcp` |
+| `MCP_ALLOWED_ORIGINS` | `localhost,127.0.0.1,[::1]` | `Origin` hostnames accepted on `/mcp` (requests without `Origin` pass) |
 
 ## API
 
@@ -74,6 +76,74 @@ would return.
 
 Bad parameters return `400 {"error":"bad_request","message":…}`.
 
+## MCP
+
+`POST /mcp` serves MCP over Streamable HTTP, following specification
+**2026-07-28**. It uses the official TypeScript SDK v2
+(`@modelcontextprotocol/server`, `createMcpHandler`), which implements that
+revision.
+
+| Tool | Input | Returns |
+|------|-------|---------|
+| `search_findings` | `query?`, `type?[]`, `caseId?[]`, `from?`, `to?`, `sort?`, `limit?` (1–50, default 10), `offset?` | `{ total, offset, nextOffset, typeCounts, items[] }` |
+| `get_finding` | `key` (key or unique source id) | the finding plus `related` findings of the same entity |
+| `list_cases` | none | `{ cases[], unassignedFindings }` |
+
+The tools call the same `FindingIndex` as the HTTP API, so the two cannot
+give different answers. Each tool declares an input schema and an output
+schema, and is annotated `readOnlyHint: true`, `idempotentHint: true` and
+`openWorldHint: false`. Results come back as `structuredContent` plus a text
+version for clients that only read `content`. Invalid input, such as an
+unknown type or an unparseable date, returns `isError: true` with a message
+the model can act on. A duplicated source id returns an error that lists the
+keys to use instead.
+
+### What 2026-07-28 changes and how this server handles it
+
+- **No sessions and no `initialize` handshake.** Each request carries its
+  protocol version and client capabilities in `params._meta`. The server
+  creates a fresh `McpServer` per request over the shared read-only index,
+  which fits this stateless model with no extra work.
+- **`server/discover`** returns `supportedVersions`, the `tools` capability
+  and `instructions`.
+- **Request headers** (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) must
+  match the body. A mismatch gets `400` with code `-32020` and an unknown
+  version gets `400`. The SDK enforces both, and the tests check them on the
+  wire.
+- **`GET` and `DELETE` on `/mcp` return `405`.** This revision has no GET
+  stream and no session to delete.
+- **2025-era clients** (`initialize`, `2025-11-25` and older) are still served
+  by the SDK's stateless fallback. Many MCP clients have not moved to
+  2026-07-28 yet. Note that the SDK's own `Client` also defaults to 2025 and
+  needs `versionNegotiation: { mode: { pin: '2026-07-28' } }`; the tests pin it
+  and assert the negotiated version.
+- **DNS rebinding protection.** `Host` and `Origin` are checked against an
+  allow-list (localhost by default) and anything else gets `403`.
+
+### Untrusted data in tool results
+
+Notes, entities and source links are scraped text. Some notes in this data
+are written to an AI assistant rather than describing a finding. The server
+does not try to filter or rewrite them, because silently changing evidence
+would be worse. It makes the boundary explicit instead:
+
+- The server `instructions` and every text result state that the data is
+  untrusted and quoted.
+- In the text channel each untrusted value is `JSON.stringify`-ed on a single
+  line, so a note cannot start a new line or fake a header or another finding.
+- Such notes carry the issue code `notes-instruction-like`, which the model
+  sees next to the note.
+- The tools are read-only and cannot change anything, so a model that follows
+  injected text anyway can only read more findings.
+
+### Try it
+
+```bash
+npx @modelcontextprotocol/inspector   # Streamable HTTP, URL http://localhost:3000/mcp
+```
+
+Claude Code: `claude mcp add --transport http c3-findings http://localhost:3000/mcp`
+
 ## Architecture
 
 ```
@@ -85,6 +155,7 @@ src/
   search/stem.js      light Estonian suffix stripper
   search/engine.js    FindingIndex: search, get, cases, quality report
   http/api.js         Express routes
+  mcp/server.js       MCP tools and the /mcp handler
   app.js, server.js
 ```
 
@@ -165,7 +236,7 @@ Nothing is dropped.
 | `caseId: " c-1xx"` | 1 | trimmed and uppercased |
 | `notes` missing (key absent 4, `null` 3) | 7 | `notes: null`; absent and null are flagged separately |
 | `notes` with HTML or script (`<script>`, `<img onerror>`, `<a href="javascript:">`, `<b>`, `<mark>`, `&lt;`) | 7 | **Kept verbatim and never interpreted.** The API returns JSON strings, the UI renders text nodes only, and a strict CSP is set. `&lt;` stays literal because the data does not say whether entities were meant to be decoded. |
-| `notes` addressed to an AI assistant instead of describing the finding | 4 | Flagged `notes-instruction-like`. The MCP layer returns notes as quoted data with this flag, so a model consuming the tools can tell data from instructions. |
+| `notes` addressed to an AI assistant instead of describing the finding | 4 | Flagged `notes-instruction-like`. The MCP layer returns notes as quoted data with this flag, so a model consuming the tools can tell data from instructions (see [MCP](#untrusted-data-in-tool-results)). |
 | `sourceUrl` of `javascript:` or `data:` | 2 | `sourceUrl: null` (no link); the raw value stays in `raw` |
 | `sourceUrl` empty | 1 | `null` |
 | `sourceUrl` without a scheme (`forum.example/thread/88`) | 1 | Assumed `https://` and flagged. |
