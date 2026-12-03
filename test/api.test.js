@@ -108,3 +108,18 @@ test('unknown API routes are JSON 404s and security headers are set', async () =
   assert.match(r.headers.get('content-security-policy'), /script-src 'self'/);
   assert.equal(r.headers.get('x-powered-by'), null);
 });
+
+test('the UI is served with a strict CSP', async () => {
+  const res = await fetch(`${base}/`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /<script type="module" src="\/app.js">/);
+  const csp = res.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self'/);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
+});
+
+test('the UI never turns strings into HTML', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
+});

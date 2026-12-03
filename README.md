@@ -4,7 +4,7 @@ Search and browse OSINT findings (domains, IPs, e-mail addresses, handles,
 aliases, crypto wallets) collected during investigations. One Node.js process
 serves a JSON API, an MCP endpoint and a small web UI.
 
-> Status: backend and MCP endpoint done. UI and Podman setup are in progress.
+> Status: backend, MCP endpoint and UI done. Podman setup is in progress.
 
 ## Run
 
@@ -12,7 +12,7 @@ Requires Node.js 20 or newer.
 
 ```bash
 npm install
-npm start          # http://127.0.0.1:3000
+npm start          # UI at http://127.0.0.1:3000, API under /api, MCP at /mcp
 npm test           # node:test, no extra tooling
 ```
 
@@ -144,6 +144,32 @@ npx @modelcontextprotocol/inspector   # Streamable HTTP, URL http://localhost:30
 
 Claude Code: `claude mcp add --transport http c3-findings http://localhost:3000/mcp`
 
+## UI
+
+`/` is a single page in Estonian for analysts, built from plain HTML, CSS and
+one ES module (`public/`). It has no build step and no framework.
+
+- A search box that updates as you type (200 ms debounce) and focuses on
+  <kbd>/</kbd>. Matches are highlighted in the entity and the notes.
+- Type filters show how many results each type would give for the current
+  query. There are also filters for case, date range and sort order.
+- A detail panel shows every field, a link to the source (http(s) only,
+  opened with `rel="noopener noreferrer nofollow"`), the data-quality notes in
+  plain language, other findings of the same entity, and the raw source
+  record. A duplicated source id offers a choice between the records.
+- The whole view state is in the URL (`?q=…&type=ip&case=C-104&f=F-10327`), so
+  results can be linked and the back button works.
+- Findings with a warning-level issue are marked ⚠ in the list, for example
+  a type that does not fit the value, an unsafe source link, or a note
+  addressed to an AI.
+
+**Untrusted text.** No API value ever goes through an HTML parser. Elements
+are built with `createElement` and filled through text nodes, and highlights
+are `<mark>` elements built from the API's highlight ranges. A
+`<script>` or `<img onerror>` in the notes therefore shows up as text. On top
+of that, the CSP forbids inline script, and a test fails if `app.js` uses
+`innerHTML` or a similar API.
+
 ## Architecture
 
 ```
@@ -156,6 +182,7 @@ src/
   search/engine.js    FindingIndex: search, get, cases, quality report
   http/api.js         Express routes
   mcp/server.js       MCP tools and the /mcp handler
+public/               UI: index.html, app.js, styles.css
   app.js, server.js
 ```
 

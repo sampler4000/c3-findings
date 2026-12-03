@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leiud</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Leiud</a>
+    <form class="search" id="search-form" role="search">
+      <label class="visually-hidden" for="q">Otsi</label>
+      <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" maxlength="200"
+             placeholder="Otsi olemit, märkmeid või juhtumit — nt 198.51, õngitsus, Öökull, C-109">
+      <kbd class="hint" aria-hidden="true">/</kbd>
+    </form>
+  </header>
+
+  <div class="layout">
+    <aside class="filters" aria-label="Filtrid">
+      <fieldset>
+        <legend>Tüüp</legend>
+        <div id="type-filters" class="type-filters"></div>
+      </fieldset>
+
+      <label for="case">Juhtum</label>
+      <select id="case"><option value="">Kõik juhtumid</option></select>
+
+      <fieldset class="dates">
+        <legend>Vaadeldud</legend>
+        <label for="from">alates</label>
+        <input id="from" type="date">
+        <label for="to">kuni</label>
+        <input id="to" type="date">
+      </fieldset>
+
+      <label for="sort">Järjestus</label>
+      <select id="sort">
+        <option value="">Asjakohasus</option>
+        <option value="newest">Uuemad enne</option>
+        <option value="oldest">Vanemad enne</option>
+      </select>
+
+      <button type="button" id="reset" class="link-button">Tühjenda filtrid</button>
+    </aside>
+
+    <main class="results" id="results" aria-busy="false">
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <ol class="result-list" id="result-list"></ol>
+      <nav class="pager" id="pager" aria-label="Lehed"></nav>
+    </main>
+
+    <section class="detail" id="detail" aria-label="Leiu üksikasjad" hidden></section>
+  </div>
+
+  <noscript><p class="status">See vaade vajab JavaScripti. API: <a href="/api/findings">/api/findings</a></p></noscript>
+</body>
+</html>

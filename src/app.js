@@ -1,7 +1,9 @@
 import express from 'express';
+import { fileURLToPath } from 'node:url';
 import { apiRouter } from './http/api.js';
 import { mcpHandler } from './mcp/server.js';
 
+const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
 const LOCALHOST = ['localhost', '127.0.0.1', '[::1]'];
 
 export function createApp({ index, logger = console, version = '0.0.0', allowedHosts = LOCALHOST, allowedOrigins = LOCALHOST }) {
@@ -33,6 +35,8 @@ export function createApp({ index, logger = console, version = '0.0.0', allowedH
     // as well as real failures. The former are the client's problem: one line.
     onerror: (e) => (/^Rejected inbound request/.test(e.message) ? logger.warn?.(`mcp: ${e.message}`) : logger.error(e)),
   }));
+
+  app.use(express.static(PUBLIC_DIR, { index: 'index.html' }));
 
   app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_request', message: 'invalid JSON' });
