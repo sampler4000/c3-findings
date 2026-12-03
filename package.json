@@ -1,0 +1,16 @@
+{
+  "name": "c3-findings",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Search and browse OSINT findings: HTTP API, MCP endpoint and a small web UI",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/"
+  }
+}
